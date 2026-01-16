@@ -7,26 +7,31 @@ extern crate rustc_public;
 
 fn main() {
     let rustc_args: Vec<_> = std::env::args().collect();
-    _ = rustc_public::run!(&rustc_args, || {
-        run();
+    _ = rustc_public::run_with_tcx!(&rustc_args, |tcx| {
+        run(tcx);
         ControlFlow::Break::<(), ()>(())
     });
 }
 
-fn run() {
+fn run(tcx: TyCtxt) {
     for fn_def in rustc_public::local_crate().fn_defs() {
         if let Some(body) = fn_def.body() {
             dbg!(fn_def.name());
             let mut collector = Collector::default();
             collector.visit_body(&body);
-            dbg!(collector.v_instance());
+            dbg!(collector.v_instance(tcx));
         }
     }
 }
 
+use rustc_middle::ty::Instance;
+// use rustc_public::mir::mono::Instance;
+
+use rustc_middle::ty::{TyCtxt, TypingEnv};
 use rustc_public::{
     CrateDef,
-    mir::{MirVisitor, mono::Instance, visit::Location},
+    mir::{MirVisitor, visit::Location},
+    rustc_internal::{internal, stable},
     ty::{RigidTy, Span, Ty, TyKind},
 };
 
@@ -53,13 +58,29 @@ impl MirVisitor for Collector {
 }
 
 impl Collector {
-    fn v_instance(&self) -> Vec<Instance> {
+    fn v_instance<'tcx>(&self, tcx: TyCtxt<'tcx>) -> Vec<Instance<'tcx>> {
         let mut v = Vec::<Instance>::new();
+        let typing_env = TypingEnv::fully_monomorphized().with_post_analysis_normalized(tcx);
         for ty in &self.v_ty {
-            if let RigidTy::FnDef(fn_def, ref args) = ty.ty
-                && let Ok(instance) = Instance::resolve(fn_def, args)
+            if let RigidTy::FnDef(fn_def, args) = &ty.ty
+            // && let Ok(instance) = Instance::resolve(fn_def, args) // ICE
             {
-                v.push(instance);
+                let ty = (fn_def, args);
+                eprintln!("Getting {ty:?}");
+                let def_id = internal(tcx, fn_def.def_id());
+                let args = internal(tcx, args);
+                // if let Ok(args) = tcx.try_normalize_erasing_regions(typing_env, args) { // NO ICE
+                match Instance::try_resolve(tcx, typing_env, def_id, args) {
+                    // ICE
+                    Ok(Some(instance)) => v.push(instance),
+                    Ok(None) => eprintln!("No instance for {ty:?}"),
+                    Err(err) => eprintln!("Failed to resolve instance for {ty:?}: {err:?}"),
+                }
+                // } else {
+                //     let instance = Instance::new_raw(def_id, args); // NO ICE
+                //     // eprintln!("stable: {:?}", stable(instance)); // ICE
+                //     v.push(instance);
+                // }
             }
         }
         v
