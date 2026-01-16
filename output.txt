@@ -1,0 +1,11 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running `target/debug/try_normalize_erasing_regions examples/repro.rs`
+[src/main.rs:19:13] fn_def.name() = "RawFloat::integer_decode"
+error: internal compiler error: compiler/rustc_middle/src/ty/normalize_erasing_regions.rs:171:13: Failed to normalize Alias(Projection, AliasTy { args: [Self/#0], def_id: DefId(0:14 ~ repro[d576]::RawFloat::Int), .. }) in typing_env=TypingEnv { typing_mode: PostAnalysis, param_env: ParamEnv { caller_bounds: [] } }, maybe try to call `try_normalize_erasing_regions` instead
+
+
+thread 'rustc' (3722184) panicked at compiler/rustc_middle/src/ty/normalize_erasing_regions.rs:171:13:
+Box<dyn Any>
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+error: aborting due to 1 previous error
+
